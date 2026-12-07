@@ -1,0 +1,257 @@
+<?xml version='1.0' encoding='utf-8'?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="http://servizio" elementFormDefault="qualified" xmlns:f="http://servizio">
+  <!-- Synthetic unit-test message shapes. Only fields exercised by the tests are modeled. -->
+  <xs:simpleType name="TestRate">
+    <xs:restriction base="xs:decimal">
+      <xs:fractionDigits value="2" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:element name="CQSIMCON">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="inputData">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="LK_COPY_MFTLOGON_B">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="MSFLOGON_REC">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="MSFLOGON_HEADER">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MSFLOGON_TMP_KEY" type="xs:string" />
+                                <xs:element name="MSFLOGON_ID_CHIAMANTE" type="xs:string" />
+                                <xs:element name="MSFLOGON_TRANSAZIONE" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="MSFLOGON_INPUT">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MSFILOGON_MSG_LEN" type="xs:string" />
+                                <xs:element name="MSFILOGON_MSG_CODE" type="xs:string" />
+                                <xs:element name="MSFILOGON_MSG_VERSIONE" type="xs:string" />
+                                <xs:element name="MSFILOGON_SENDER_TIPO" type="xs:string" />
+                                <xs:element name="MSFILOGON_SENDER_CODICE" type="xs:string" />
+                                <xs:element name="MSFILOGON_TIPO_CARICAMENTO" type="xs:string" />
+                                <xs:element name="MSFILOGON_MASFE_RELEASE" type="xs:string" />
+                                <xs:element name="MSFILOGON_UTENTE" type="xs:string" />
+                                <xs:element name="MSFILOGON_FORMATO_MSG" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="LK_COPY_MFTCQSIM_B">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="MFTCQSIM_TEXT">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="MFTCQSIM_HEADER">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTCQSIM_MSG_LEN" type="xs:string" />
+                                <xs:element name="MFTCQSIM_MSG_CODE" type="xs:string" />
+                                <xs:element name="MFTCQSIM_MSG_VERSIONE" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="MFTCQSIM_DATI_INPUT">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTCQSIM_IN_MODALITA" type="xs:string" />
+                                <xs:element name="MFTCQSIM_DATI_CEDENTE">
+                                  <xs:complexType>
+                                    <xs:sequence>
+                                      <xs:element name="MFTCQSIM_IN_DATA_NASCITA" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_SESSO" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_DATA_ASSUNZIONE" minOccurs="0" type="xs:string" />
+                                    </xs:sequence>
+                                  </xs:complexType>
+                                </xs:element>
+                                <xs:element name="MFTCQSIM_DATI_VARI">
+                                  <xs:complexType>
+                                    <xs:sequence>
+                                      <xs:element name="MFTCQSIM_IN_NUMERO_RATE" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_IMPORTO_RATA" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_BANCA" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_PRODOTTO" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_NETTO_MENSILE" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_TABELLA_FINANZ" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_ASSICURAZIONE" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_TIPO_AMMI" minOccurs="0" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_CED_DATA_DECORR" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_DATA_INSERIMENTO" type="xs:string" />
+                                      <xs:element name="MFTCQSIM_IN_MODALITA_CALCOLO" type="xs:string" />
+                                    </xs:sequence>
+                                  </xs:complexType>
+                                </xs:element>
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="MFTCQSIM_DATI_INPUT_2">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTCQSIM_IN_ASSICURAZIONE_2" minOccurs="0" type="xs:string" />
+                                <xs:element name="MFTCQSIM_IN_QUALIFICA" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="MFTCQSIM_DATI_INPUT_5">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTCQSIM_IN_CALCOLA_QUOTA" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="MFTCQSIM_DATI_INPUT_6">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTCQSIM_IN_CATEGORIA_ATC" minOccurs="0" type="xs:string" />
+                                <xs:element name="MFTCQSIM_IN_SIM_EVO" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="CQSIMCONResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="CQSIMCONReturn">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="LK_COPY_MFTLOGON_B">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="MSFLOGON_REC">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="MSFLOGON_HEADER" minOccurs="0">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MSFLOGON_TMP_KEY" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="MSFLOGON_OUTPUT">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MSFOLOGON_STATUS" type="xs:string" />
+                                <xs:element name="MSFOLOGON_ERRORE" minOccurs="0" type="xs:string" />
+                                <xs:element name="MSFOLOGON_ERRORE_DES" minOccurs="0" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="LK_COPY_MFTCQSIM_B" minOccurs="0">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="MFTCQSIM_TEXT">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="MFTCQSIM_DATI_OUTPUT">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTCQSIM_OUT_TAN" type="f:TestRate" />
+                                <xs:element name="MFTCQSIM_OUT_TAEG" type="xs:string" />
+                                <xs:element name="MFTCQSIM_OUT_SPESE" type="xs:string" />
+                                <xs:element name="MFTCQSIM_OUT_DA_EROGARE" type="xs:string" />
+                                <xs:element name="MFTCQSIM_OUT_TEG" type="xs:string" />
+                                <xs:element name="MFTCQSIM_OUT_FINANZIATO" type="xs:string" />
+                                <xs:element name="MFTCQSIM_OUT_IMPORTO_RATA" type="xs:string" />
+                                <xs:element name="MFTCQSIM_OUT_NUMERO_RATE" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                          <xs:element name="MFTCQSIM_DATI_OUTPUT_2" minOccurs="0">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTCQSIM_OUT_DA_EROGARE_S" type="xs:string" />
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="LK_COPY_MFTFPPVP_O">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="MFTFPPVP_TEXT">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="MFTFPPVP_DATI">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MFTFPPVP_CATENA">
+                                  <xs:complexType>
+                                    <xs:sequence>
+                                      <xs:element name="MFTFPPVP_TOT_PRV_BASE" type="xs:string" />
+                                    </xs:sequence>
+                                  </xs:complexType>
+                                </xs:element>
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+              <xs:element name="LK_COPY_MFTERR_O" minOccurs="0">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="MSFERR_OCCURS">
+                      <xs:complexType>
+                        <xs:sequence>
+                          <xs:element name="MSF_ERR_TEXT">
+                            <xs:complexType>
+                              <xs:sequence>
+                                <xs:element name="MSFERR_ERRORI">
+                                  <xs:complexType>
+                                    <xs:sequence>
+                                      <xs:element name="MSFERR_CODICE" type="xs:string" />
+                                    </xs:sequence>
+                                  </xs:complexType>
+                                </xs:element>
+                              </xs:sequence>
+                            </xs:complexType>
+                          </xs:element>
+                        </xs:sequence>
+                      </xs:complexType>
+                    </xs:element>
+                  </xs:sequence>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

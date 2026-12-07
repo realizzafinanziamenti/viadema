@@ -15,6 +15,13 @@ pest()->extend(Tests\TestCase::class)
     ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
     ->in('Feature');
 
+pest()->beforeEach(function () {
+    // Explicit offline contract run: FIDES_TEST_ORIGINAL_SCHEMA=1 php vendor/bin/pest tests/Unit/Fides
+    if (getenv('FIDES_TEST_ORIGINAL_SCHEMA') !== '1') {
+        config(['fides.schema_path' => base_path('tests/Fixtures/Fides/synthetic.xsd')]);
+    }
+})->in('Unit/Fides');
+
 /*
 |--------------------------------------------------------------------------
 | Expectations

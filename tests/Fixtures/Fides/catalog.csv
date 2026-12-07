@@ -1,0 +1,5 @@
+Banca;Descrizione 1;Prodotto;Descrizione;Codice tabella;Descrizione;Assicurazione;Ragione sociale 1;Tipo polizza;
+1;Synthetic bank;AA;Synthetic product;T01;Synthetic table;11;Synthetic life;V
+1;Synthetic bank;AA;Synthetic product;T01;Synthetic table;12;Synthetic employment;I
+1;Synthetic bank;BB;Other product;T02;Other table;13;Other employment;I
+1;Synthetic bank;AA;Synthetic product;T01;Synthetic table;14;Unmapped policy;E
