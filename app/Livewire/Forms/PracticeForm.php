@@ -760,8 +760,7 @@ public function hasDuplicatePractice(): bool
         Gate::authorize('update', $this->practice);
 
         $user = Auth::user();
-        if (($user->isConsultant() || $user->isExternal())
-            && $this->practiceStatus !== $this->practice->practice_status?->value) {
+        if ($this->practiceStatus !== $this->practice->practice_status?->value) {
             Gate::authorize('updateStatus', $this->practice);
         }
 

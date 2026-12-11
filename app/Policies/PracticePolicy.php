@@ -43,10 +43,6 @@ class PracticePolicy
 
     public function updateStatus(User $user, Practice $practice): bool
     {
-        if ($user->isConsultant() || $user->isExternal()) {
-            return false;
-        }
-
         if (! $user->hasPermissionTo('update practice status')) {
             return false;
         }
@@ -55,7 +51,7 @@ class PracticePolicy
             return false;
         }
 
-        return $this->canAccessPractice($user, $practice);
+        return $this->view($user, $practice) && $this->update($user, $practice);
     }
 
     public function delete(User $user, Practice $practice): bool
