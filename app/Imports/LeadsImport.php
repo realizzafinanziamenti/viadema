@@ -938,25 +938,7 @@ protected function duplicateLeadExists(
     string $lastName,
     string $phone
 ): bool {
-    $normalizedFirstName = mb_strtolower(
-        trim($firstName)
-    );
-
-    $normalizedLastName = mb_strtolower(
-        trim($lastName)
-    );
-
-    return Customer::query()
-        ->whereRaw(
-            'LOWER(TRIM(first_name)) = ?',
-            [$normalizedFirstName]
-        )
-        ->whereRaw(
-            'LOWER(TRIM(last_name)) = ?',
-            [$normalizedLastName]
-        )
-        ->where('phone', $phone)
-        ->exists();
+    return Customer::matchingLeadIdentity($firstName, $lastName, $phone)->exists();
 }
 
     /**

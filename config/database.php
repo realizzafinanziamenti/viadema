@@ -31,6 +31,22 @@ return [
 
     'connections' => [
 
+        'sidial' => [
+            'driver' => 'mariadb',
+            'host' => env('SIDIAL_DB_HOST', 'viademarepl.sidial.cloud'),
+            'port' => env('SIDIAL_DB_PORT', 3306),
+            'database' => env('SIDIAL_DB_DATABASE'),
+            'username' => env('SIDIAL_DB_USERNAME'),
+            'password' => env('SIDIAL_DB_PASSWORD'),
+            'prefix' => '',
+            'use_db_after_connecting' => false,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                PDO::ATTR_TIMEOUT => max(1, (int) env('SIDIAL_DB_TIMEOUT', 5)),
+                PDO::MYSQL_ATTR_SSL_CA => env('SIDIAL_DB_SSL_CA'),
+                PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => true,
+            ]) : [],
+        ],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),
