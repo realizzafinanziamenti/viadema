@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\PracticeStatus;
+use App\Models\Customer;
 use App\Models\Practice;
 use App\Models\User;
 
@@ -41,13 +42,26 @@ class PracticePolicy
         return $this->canAccessPractice($user, $practice);
     }
 
+    public function updateCustomer(User $user, Practice $practice, Customer $customer): bool
+    {
+        if (! $this->update($user, $practice)) {
+            return false;
+        }
+
+        if ($user->isConsultant() || $user->isExternal()) {
+            return $practice->customer_id === $customer->getKey();
+        }
+
+        return $user->can('update', $customer);
+    }
+
     public function updateStatus(User $user, Practice $practice): bool
     {
         if (! $user->hasPermissionTo('update practice status')) {
             return false;
         }
 
-        if ($practice->practice_status === PracticeStatus::DISBURSED) {
+        if ($practice->practice_status === PracticeStatus::DISBURSED && ! ($user->isConsultant() || $user->isExternal())) {
             return false;
         }
 
