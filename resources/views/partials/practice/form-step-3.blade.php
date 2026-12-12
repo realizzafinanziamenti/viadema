@@ -23,6 +23,18 @@
 
 {{-- Practice Details --}}
 <div class="grid grid-cols-2 gap-6 mt-6">
+    @if (isset($practice))
+        <div>
+            <flux:label>Stato pratica</flux:label>
+            <x-display-input :value="\App\Enums\PracticeStatus::tryFrom($practiceForm->practiceStatus)?->getLabelText()" />
+        </div>
+        @if ($practiceForm->practiceStatus === \App\Enums\PracticeStatus::DISBURSED->value)
+            <div>
+                <flux:label>Data di liquidazione</flux:label>
+                <x-display-input :value="$practiceForm->disbursementDate ? \Carbon\Carbon::parse($practiceForm->disbursementDate)->format('d/m/Y') : null" />
+            </div>
+        @endif
+    @endif
     <div><flux:label>ATC</flux:label><x-display-input :value="$practiceForm->atc" /></div>
     <div><flux:label>Tipo ATC</flux:label><x-display-input :value="$practiceForm->atcType" /></div>
     <div>

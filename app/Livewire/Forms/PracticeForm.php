@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Forms;
 
+use App\Enums\CustomerStatus;
 use App\Enums\LeadSource;
 use App\Enums\PracticeStatus;
 use App\Enums\ProductionType;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Notifications\UserAddedToPractice;
 use App\Traits\AcceptedFileTypes;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Form;
 use Masmerise\Toaster\Toaster;
 
@@ -76,6 +79,11 @@ class PracticeForm extends Form
 
     public $practiceStatus = null;
 
+    #[Locked]
+    public ?string $originalPracticeStatus = null;
+
+    public ?string $disbursementDate = null;
+
     public ?string $atc = null;
 
     public ?string $atcType = null;
@@ -127,9 +135,9 @@ public function hasDuplicatePractice(): bool
 
     return $query->exists();
 }
-    private function ensurePracticeIsNotDuplicate(): void
+    private function ensurePracticeIsNotDuplicate(?Customer $customer = null): void
     {
-        $customer = Customer::query()
+        $customer ??= Customer::query()
             ->whereKey($this->customerId)
             ->lockForUpdate()
             ->firstOrFail();
@@ -384,6 +392,12 @@ public function hasDuplicatePractice(): bool
                     'string',
                     new Enum(PracticeStatus::class),
                 ],
+                'disbursementDate' => [
+                    $this->practiceStatus === PracticeStatus::DISBURSED->value
+                        && ($this->practice?->practice_status !== PracticeStatus::DISBURSED || $this->practice->disbursement_date)
+                        ? 'required' : 'nullable',
+                    'date',
+                ],
 
                 'previousFinance' => [
                     'nullable',
@@ -556,6 +570,7 @@ public function hasDuplicatePractice(): bool
      */
     public function setPractice(Practice $practice): void
     {
+        $this->originalPracticeStatus = $practice->practice_status?->value;
         $this->atc = $practice->atc;
         $this->atcType = $practice->atc_type?->value;
         $this->practice = $practice;
@@ -654,6 +669,7 @@ public function hasDuplicatePractice(): bool
 
             'practiceStatus' =>
                 $practice->practice_status?->value,
+            'disbursementDate' => $practice->disbursement_date?->format('Y-m-d'),
         ]);
     }
 
@@ -753,27 +769,46 @@ public function hasDuplicatePractice(): bool
     /**
      * Update practice.
      */
-    public function update(): Practice|false
+    public function update(?CustomerForm $customerForm = null): Practice|false
     {
-        // Recheck persisted state, including forms opened before disbursement.
-        $this->practice->refresh();
-        Gate::authorize('update', $this->practice);
-
-        $user = Auth::user();
-        if ($this->practiceStatus !== $this->practice->practice_status?->value) {
-            Gate::authorize('updateStatus', $this->practice);
-        }
-
-        if ($user->isConsultant() || $user->isExternal()) {
-            $this->userId = $this->practice->user_id;
-            Gate::authorize('update', Customer::findOrFail($this->customerId));
-        }
-
-        $this->validate();
-
         try {
-            DB::transaction(function (): void {
-                $this->ensurePracticeIsNotDuplicate();
+            DB::transaction(function () use ($customerForm): void {
+                $this->practice = Practice::query()->lockForUpdate()->findOrFail($this->practice->getKey());
+                $customer = Customer::query()->lockForUpdate()->findOrFail($this->customerId);
+                Gate::authorize('updateCustomer', [$this->practice, $customer]);
+
+                $user = Auth::user();
+                $restricted = $user->isConsultant() || $user->isExternal();
+                if ($restricted) {
+                    Gate::allowIf((string) $this->userId === (string) $this->practice->user_id);
+                }
+
+                if ($this->originalPracticeStatus !== $this->practice->practice_status?->value
+                    && $this->practiceStatus !== $this->practice->practice_status?->value) {
+                    throw ValidationException::withMessages([
+                        'practiceForm.practiceStatus' => 'Lo stato della pratica è cambiato. Ricarica la pagina prima di salvare.',
+                    ]);
+                }
+
+                if ($this->practiceStatus !== $this->practice->practice_status?->value
+                    || ($this->practiceStatus === PracticeStatus::DISBURSED->value
+                        && $this->disbursementDate !== $this->practice->disbursement_date?->format('Y-m-d'))) {
+                    Gate::authorize('updateStatus', $this->practice);
+                }
+
+                if ($customerForm !== null) {
+                    $customerForm->customer = $customer;
+                    $customerForm->customerStatus = CustomerStatus::CUSTOMER->value;
+                    $customerForm->leadStatus = null;
+                    $data = $customerForm->validatedCustomerData();
+                    if ($restricted) {
+                        unset($data['user_id']);
+                    }
+                    $customer->update($data);
+                }
+
+                $this->validate();
+                $this->ensurePracticeIsNotDuplicate($customer);
 
                 $oldUserId = $this->practice->user_id;
                 $oldStatus = $this->practice->practice_status;
@@ -799,8 +834,7 @@ public function hasDuplicatePractice(): bool
                     array_merge(
                         $this->practiceData(),
                         [
-                            'practice_opportunity_id' =>
-                                $opportunity->getKey(),
+                            'practice_opportunity_id' => $opportunity->getKey(),
                         ]
                     )
                 );
@@ -830,24 +864,25 @@ public function hasDuplicatePractice(): bool
                         );
                     }
                 }
-            });
+            }, 3);
 
+            $this->originalPracticeStatus = $this->practice->practice_status?->value;
             Toaster::success(
                 'Pratica aggiornata con successo'
             );
 
             return $this->practice;
-        } catch (ValidationException $e) {
+        } catch (ValidationException|AuthorizationException $e) {
             throw $e;
         } catch (Exception $e) {
             Log::error(
                 'Errore durante l\'aggiornamento della pratica: '
-                . $e->getMessage()
+                .$e->getMessage()
             );
 
             Toaster::error(
                 'Errore durante l\'aggiornamento della pratica: '
-                . $e->getMessage()
+                .$e->getMessage()
             );
 
             return false;
@@ -991,6 +1026,8 @@ public function hasDuplicatePractice(): bool
 
             'practice_status' =>
                 $this->practiceStatus,
+            ...($this->practiceStatus === PracticeStatus::DISBURSED->value
+                ? ['disbursement_date' => $this->disbursementDate] : []),
         ];
     }
 }
