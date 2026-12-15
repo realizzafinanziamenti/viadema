@@ -32,7 +32,7 @@
         <div class="flex flex-col gap-1.5">
             <flux:label>Stato</flux:label>
             <div class="flex flex-col gap-0.5">
-                <x-dropdown-select size="sm" align="right" :selectable-items="$leadStatuses" :selected="$selectedLeadStatus"
+                <x-dropdown-select size="sm" align="right" :selectable-items="$leadStatuses" :excluded-value="\App\Enums\LeadStatus::NOT_FEASIBLE->value" :selected="$selectedLeadStatus"
                     placeholder='Seleziona stato lead' setFunction="setLeadStatus" :has-error="$errors->has('{{ $form }}.leadStatus')" />
                 <flux:error name="{{ $form }}.leadStatus" />
             </div>

@@ -232,7 +232,13 @@ private function filteredLeadQuery(): Builder
     $query = Customer::query()
         ->leads()
         ->filteredForDepartment()
-        ->filterBySearch($this->search);
+        ->when(trim($this->search) !== '', function (Builder $query) {
+            $search = trim($this->search);
+            $statuses = collect(LeadStatus::cases())
+                ->filter(fn (LeadStatus $status) => stripos($status->getLabelText(), $search) !== false)
+                ->pluck('value');
+            $query->where(fn (Builder $match) => $match->filterBySearch($search)->orWhereIn('lead_status', $statuses));
+        });
 
     return $this->applyFilters($query);
 }
@@ -1068,17 +1074,6 @@ public function setCustomerType(?int $value = null): void
 }
 
     /**
-     * This method is called when the user clicks the update status button.
-     * It sets the selected lead and opens the modal for updating the status.
-     */
-    private function leadStatusesWithRecontactDate(): array
-    {
-        return [
-            LeadStatus::NOT_FEASIBLE->value,
-            LeadStatus::NOT_INTERESTED->value,
-        ];
-    }
-    /**
      * Check if the selected status should show the recontact date field.
      */
     public function selectedLeadStatusShowsRecontactDate(): bool
@@ -1125,7 +1120,7 @@ public function setCustomerType(?int $value = null): void
         $showsRecontactDate = $this->selectedLeadStatusShowsRecontactDate();
 
         $this->validate([
-            'selectedLeadStatus' => ['required', new Enum(LeadStatus::class)],
+            'selectedLeadStatus' => ['required', LeadStatus::assignmentRule($this->selectedLead?->lead_status)],
             'selectedLeadRecontactDate' => ['nullable', 'date'],
         ], [
             'selectedLeadRecontactDate.date' => 'La data ricontatto non è valida.',

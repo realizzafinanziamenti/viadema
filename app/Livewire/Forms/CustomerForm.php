@@ -266,7 +266,7 @@ class CustomerForm extends Form
 
             'string',
 
-            new Enum(LeadStatus::class),
+            LeadStatus::assignmentRule($this->customer?->lead_status),
         ];
 
         return [

@@ -2,12 +2,19 @@
 
 namespace App\Enums;
 
+use Illuminate\Validation\Rules\Enum;
+
 enum LeadStatus: string
 {
     case NEW = 'new';
     case TO_RECONTACT = 'to_recontact';
     case IN_NEGOTIATION = 'in_negotiation';
     case NOT_FEASIBLE = 'not_feasible';
+    case NOT_FEASIBLE_RETIRED = 'not_feasible_retired';
+    case NOT_FEASIBLE_EMPLOYEE = 'not_feasible_employee';
+    case NEGOTIATION_FAILED = 'negotiation_failed';
+    case FEASIBLE_PENDING = 'feasible_pending';
+    case FEASIBLE_PRACTICE = 'feasible_practice';
     case FEASIBLE = 'feasible';
     case AWAITING_DOCUMENTATION = 'Attesa documentazione';
     case NOT_INTERESTED = 'Non interessato';
@@ -20,6 +27,24 @@ enum LeadStatus: string
     case NOT_ANSWERING = 'Non risponde';
     case INTERESTED = 'Interessato';
 
+    public static function assignmentRule(?self $current): Enum
+    {
+        return (new Enum(self::class))
+            ->except($current === self::NOT_FEASIBLE ? [] : [self::NOT_FEASIBLE]);
+    }
+
+    public static function fromImport(?string $text): self
+    {
+        $normalized = strtolower(trim(preg_replace('/\s+/u', ' ', $text ?? '')));
+        foreach (self::cases() as $status) {
+            if ($normalized === strtolower($status->value) || $normalized === strtolower($status->getLabelText())) {
+                return $status;
+            }
+        }
+
+        return $normalized === 'fattibile' ? self::FEASIBLE : self::NEW;
+    }
+
     /**
      * Get the display label for the current lead status
      */
@@ -30,10 +55,15 @@ enum LeadStatus: string
             self::TO_RECONTACT => 'Da Ricontattare',
             self::IN_NEGOTIATION => 'In Trattativa',
             self::NOT_FEASIBLE => 'Non Fattibile',
-            self::FEASIBLE => 'Fattibile',
+            self::NOT_FEASIBLE_RETIRED => 'Non Fattibile Pensionato',
+            self::NOT_FEASIBLE_EMPLOYEE => 'Non Fattibile Dipendente',
+            self::NEGOTIATION_FAILED => 'Trattativa Fallita',
+            self::FEASIBLE_PENDING => 'Fattibile in Attesa',
+            self::FEASIBLE_PRACTICE => 'Fattibile Pratica',
+            self::FEASIBLE => 'Completa',
             self::AWAITING_DOCUMENTATION => 'Attesa Doc',
-            self::NOT_INTERESTED=> 'Non interessato',
-            self::AWAITING_CDS => 'Attesa CDS',
+            self::NOT_INTERESTED => 'Non interessato',
+            self::AWAITING_CDS => 'Attesa CDS/Quota/Preventivo',
             self::INTERNAL_RENEWAL => 'Rinnovo interno',
             self::EXTERNAL_RENEWAL => 'Rinnovo esterno',
             self::INTERNAL_RENEWAL_NOT_INTERESTED => 'Rinnovo interno N.I.',
@@ -55,9 +85,14 @@ enum LeadStatus: string
             self::TO_RECONTACT => 'lead-status-to-recontact',
             self::FEASIBLE => 'lead-status-feasible',
             self::IN_NEGOTIATION => 'lead-status-in-negotiation',
-            self::AWAITING_DOCUMENTATION=>'lead-status-in-negotiation',
-            self::NOT_INTERESTED=> 'lead-status-not-feasible',
-            self::AWAITING_CDS => 'lead-status-in-negotiation',
+            self::AWAITING_DOCUMENTATION => 'lead-status-in-negotiation',
+            self::NOT_INTERESTED => 'lead-status-not-feasible',
+            self::NOT_FEASIBLE_RETIRED => 'lead-status-not-feasible',
+            self::NOT_FEASIBLE_EMPLOYEE => 'lead-status-not-feasible',
+            self::NEGOTIATION_FAILED => 'lead-status-not-feasible',
+            self::FEASIBLE_PENDING => 'lead-status-feasible-pending',
+            self::FEASIBLE_PRACTICE => 'lead-status-feasible-practice',
+            self::AWAITING_CDS => 'lead-status-awaiting-cds',
             self::INTERNAL_RENEWAL => 'lead-status-to-recontact',
             self::EXTERNAL_RENEWAL => 'lead-status-to-recontact',
             self::INTERNAL_RENEWAL_NOT_INTERESTED => 'lead-status-in-negotiation',
