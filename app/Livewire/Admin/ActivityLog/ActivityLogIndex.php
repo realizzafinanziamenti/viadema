@@ -192,14 +192,8 @@ class ActivityLogIndex extends Component
     {
         if (!$leadStatus) return 'Non specificato';
 
-        return match ($leadStatus) {
-            LeadStatus::NEW->value => LeadStatus::NEW->getLabelText(),
-            LeadStatus::TO_RECONTACT->value => LeadStatus::TO_RECONTACT->getLabelText(),
-            LeadStatus::IN_NEGOTIATION->value => LeadStatus::IN_NEGOTIATION->getLabelText(),
-            LeadStatus::NOT_FEASIBLE->value => LeadStatus::NOT_FEASIBLE->getLabelText(),
-            LeadStatus::FEASIBLE->value => LeadStatus::FEASIBLE->getLabelText(),
-            default => ucfirst(str_replace('_', ' ', $leadStatus))
-        };
+        return LeadStatus::tryFrom($leadStatus)?->getLabelText()
+            ?? ucfirst(str_replace('_', ' ', $leadStatus));
     }
 
     /**
