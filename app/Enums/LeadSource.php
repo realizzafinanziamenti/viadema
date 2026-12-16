@@ -9,8 +9,11 @@ enum LeadSource: string
     case SEARCH_ENGINE = 'search_engine';
     case REFERRAL = 'referral';
     case OTHER = 'other';
-    case INTERN_DOC= 'portafoglio_interno';
-    case EXTERN_DOC= 'portafoglio_esterno';
+    case INTERN_DOC = 'portafoglio_interno';
+    case EXTERN_DOC = 'portafoglio_esterno';
+    case FIDES_PORTFOLIO = 'portafoglio_fides';
+    case LEAD_AB = 'lead_ab';
+    case LEAD_IA = 'lead_ia';
 
     /**
      * Get the display label for the current lead source
@@ -25,6 +28,9 @@ enum LeadSource: string
             self::OTHER => 'Altro',
             self::INTERN_DOC => 'Portafoglio interno',
             self::EXTERN_DOC => 'Portafoglio Esterno',
+            self::FIDES_PORTFOLIO => 'Portafoglio Fides',
+            self::LEAD_AB => 'LEAD AB',
+            self::LEAD_IA => 'LEAD IA',
         };
     }
 }
