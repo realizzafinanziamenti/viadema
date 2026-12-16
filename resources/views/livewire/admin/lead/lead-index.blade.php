@@ -33,9 +33,7 @@
             <div
                 class="flex flex-wrap items-center gap-3 2xl:flex-nowrap 2xl:justify-end"
             >
-                @if (filter_var(config('sidial.portal_url'), FILTER_VALIDATE_URL) && str_starts_with(config('sidial.portal_url'), 'https://'))
-                    <flux:button href="{{ config('sidial.portal_url') }}" target="_blank" rel="noopener noreferrer">Sidial</flux:button>
-                @endif
+                <flux:button href="https://viadema.sidial.cloud/index.php" target="_blank" rel="noopener noreferrer">Sidial</flux:button>
                 {{-- Quantity --}}
                 <div
                     class="flex h-10 min-w-[112px] shrink-0 items-center justify-between gap-3 rounded-md border border-zinc-200 bg-transparent px-3"

@@ -42,7 +42,7 @@ return [
             'use_db_after_connecting' => false,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::ATTR_TIMEOUT => max(1, (int) env('SIDIAL_DB_TIMEOUT', 5)),
-                PDO::MYSQL_ATTR_SSL_CA => env('SIDIAL_DB_SSL_CA'),
+                PDO::MYSQL_ATTR_SSL_CA => env('SIDIAL_DB_SSL_CA') ?: ini_get('openssl.cafile') ?: (openssl_get_cert_locations()['default_cert_file'] ?? null),
                 PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => true,
             ]) : [],
         ],
