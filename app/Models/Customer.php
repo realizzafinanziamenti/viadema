@@ -25,6 +25,13 @@ class Customer extends Model
 {
     use SoftDeletes, HasFactory, LogsActivity;
 
+    public function scopeMatchingLeadIdentity(Builder $query, string $firstName, string $lastName, string $phone): Builder
+    {
+        return $query->where('phone', $phone)
+            ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($firstName))])
+            ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim($lastName))]);
+    }
+
     protected static function booted(): void
 {
     static::saving(function (Customer $customer): void {
