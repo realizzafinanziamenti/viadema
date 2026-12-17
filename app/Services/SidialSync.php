@@ -133,21 +133,20 @@ class SidialSync
             || ((! $lead->sidial_event_at || $lead->sidial_event_at === $event->whenDate) && $lead->sidial_event_id >= $id))) {
             return null;
         }
-        $operators = $db->table('users')->where('username', $event->username)->limit(2)->pluck('id');
+        $operators = $db->table('users')->where('username', $event->username)->limit(2)->get(['id', 'email', 'active']);
         if ($operators->count() !== 1) {
             return 'unknown_operator';
         }
         $operator = $operators->first();
-        $userId = DB::table('sidial_operators')->where('operator_id', $operator)->value('user_id');
-        $user = $userId ? User::find($userId) : null;
-        if (! $user) {
-            return 'missing_mapping';
+        $user = $this->resolveUser($operator);
+        if (is_string($user)) {
+            return $user;
         }
         $gate = Gate::forUser($user);
-        if ($lead->exists ? $gate->denies('update', $lead) : $gate->denies('create', [Customer::class, CustomerStatus::LEAD])) {
+        if ($gate->denies('create', [Customer::class, CustomerStatus::LEAD]) || ($lead->exists && $gate->denies('update', $lead))) {
             return 'unauthorized';
         }
-        $reason = $this->checkDisposition($event, $operator, $id);
+        $reason = $this->checkDisposition($event, $operator->id, $id);
         if ($reason !== null) {
             return $reason;
         }
@@ -217,6 +216,48 @@ class SidialSync
             ->log('Sincronizzazione lead Sidial');
 
         return null;
+    }
+
+    private function resolveUser(object $operator): User|string
+    {
+        if ($operator->active !== 'y') {
+            return 'inactive_operator';
+        }
+        $email = strtolower(trim((string) $operator->email));
+        if ($email === '') {
+            return 'missing_operator_email';
+        }
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return 'invalid_operator_email';
+        }
+        if (DB::connection('sidial')->table('users')->where('id', '!=', $operator->id)
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$email])->exists()) {
+            return 'duplicate_sidial_email';
+        }
+
+        // Include deleted accounts when checking uniqueness, but never assign to them.
+        $users = User::withTrashed()->whereRaw('LOWER(TRIM(email)) = ?', [$email])->limit(2)->get();
+        if ($users->count() > 1) {
+            return 'duplicate_crm_email';
+        }
+        $user = $users->first();
+        // A database collation may also ignore accents.
+        if (! $user || strtolower(trim($user->email)) !== $email) {
+            return 'unmatched_operator_email';
+        }
+        if ($user->trashed()) {
+            return 'inactive_crm_user';
+        }
+
+        // Legacy links can veto a match in either direction, never supply one.
+        if (DB::table('sidial_operators')
+            ->where(fn ($q) => $q->where('operator_id', $operator->id)->where('user_id', '!=', $user->id))
+            ->orWhere(fn ($q) => $q->where('user_id', $user->id)->where('operator_id', '!=', $operator->id))
+            ->exists()) {
+            return 'mapping_conflict';
+        }
+
+        return $user;
     }
 
     /** Read-only correlation, shared with the replica sampling command. */
