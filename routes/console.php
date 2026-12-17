@@ -21,38 +21,6 @@ Schedule::command('trash:purge')
 
 Schedule::job(new \App\Jobs\SyncSidial)->everyMinute()->when(fn () => config('sidial.enabled'));
 
-Artisan::command('sidial:map {operator} {user}', function () {
-    $operator = filter_var($this->argument('operator'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $user = User::find($this->argument('user'));
-    if (! $operator || ! $user || Gate::forUser($user)->denies('create', [Customer::class, CustomerStatus::LEAD])) {
-        $this->error('Verificare gli ID e il permesso di creazione lead.');
-
-        return 1;
-    }
-    try {
-        app(SidialSync::class)->checkConnection();
-        if (! DB::connection('sidial')->table('users')->where('id', $operator)->exists()) {
-            $this->error('ID operatore assente sulla replica.');
-
-            return 1;
-        }
-    } catch (Throwable) {
-        $this->error('Verifica operatore Sidial fallita. Eseguire sidial:diagnose.');
-
-        return 1;
-    }
-    $mapping = DB::table('sidial_operators');
-    $mapping->insertOrIgnore(['operator_id' => $operator, 'user_id' => $user->id]);
-    if (! $mapping->where('operator_id', $operator)->where('user_id', $user->id)->exists()) {
-        $this->error('Associazione in conflitto con un mapping esistente.');
-
-        return 1;
-    }
-    $this->info('Associazione registrata.');
-
-    return 0;
-});
-
 Artisan::command('sidial:activate', function (SidialSync $sync) {
     if (! config('sidial.enabled')) {
         $this->error('Sidial disabilitato.');
@@ -115,7 +83,7 @@ Artisan::command('sidial:diagnose {--operator=} {--user=} {--lead=}', function (
             'leadsStatusChangeLogRepl' => 'id leadId whenDate username leadStatus actionType',
             'leadsCdrRepl' => 'id lead user whenCall status leadStatus',
             'leads' => 'id name surname phone1 phone2 phone3 phone4 email fiscalCode notes address1 municipality province zipCode',
-            'users' => 'id username',
+            'users' => 'id username email active',
             'leadsLog' => 'leadid userId field createdWhen',
         ] as $table => $columns) {
             $source->table($table)->whereRaw('1 = 0')->get(explode(' ', $columns));
@@ -136,7 +104,7 @@ Artisan::command('sidial:diagnose {--operator=} {--user=} {--lead=}', function (
         $checkpoint = DB::table('sidial_checkpoint')->where('id', 1)->first();
         $this->line('Checkpoint '.($checkpoint ? $checkpoint->activated_at.' / cursore '.$checkpoint->cursor : 'assente'));
         $this->line('Intervalli ID in verifica '.DB::table('sidial_gaps')->count());
-        $this->table(['ID Sidial', 'ID CRM'], DB::table('sidial_operators')->orderBy('operator_id')->get(['operator_id', 'user_id'])->map(fn ($r) => (array) $r));
+        $this->table(['ID Sidial (legacy)', 'ID CRM (legacy)'], DB::table('sidial_operators')->orderBy('operator_id')->get(['operator_id', 'user_id'])->map(fn ($r) => (array) $r));
         $this->table(['Motivo', 'In revisione', 'Totale'], DB::table('sidial_events')->selectRaw('reason, needs_review, count(*) as total')->groupBy('reason', 'needs_review')->get()->map(fn ($r) => (array) $r));
         $pending = DB::table('sidial_events');
         if ($leadId = $this->option('lead')) {

@@ -16,7 +16,7 @@ beforeEach(function () {
     foreach ([
         'leadsStatusChangeLogRepl' => 'id integer primary key, leadId integer, username text, whenDate text, leadStatus text, actionType text',
         'leadsCdrRepl' => 'id integer primary key, lead integer, user integer, whenCall text, status text, leadStatus text',
-        'users' => 'id integer primary key, username text',
+        'users' => 'id integer primary key, username text, email text, active text',
         'leadsLog' => 'leadid integer, userId integer, field text, createdWhen text',
         'leads' => 'id integer primary key, name text, surname text, phone1 text, phone2 text, phone3 text, phone4 text, email text, fiscalCode text, notes text, address1 text, municipality text, province text, zipCode text',
     ] as $table => $columns) {
@@ -26,9 +26,8 @@ beforeEach(function () {
     Queue::fake();
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->owner = User::factory()->create()->givePermissionTo(['create leads', 'update leads', 'access leads', 'view leads']);
-    $this->replica->table('users')->insert(['id' => 81, 'username' => 'operator']);
+    $this->replica->table('users')->insert(['id' => 81, 'username' => 'operator', 'email' => $this->owner->email, 'active' => 'y']);
     $this->replica->table('leads')->insert(['id' => 45, 'name' => 'Prova', 'surname' => 'Collaudo', 'phone2' => '333 000 0000']);
-    $this->artisan('sidial:map', ['operator' => 81, 'user' => $this->owner->id])->assertSuccessful();
     $this->sync = app(SidialSync::class);
     $this->sync->activate();
     $this->start = new DateTimeImmutable(DB::table('sidial_checkpoint')->value('activated_at'));
@@ -58,7 +57,7 @@ test('activation fences historical and same-second dispositions and never resets
     expect(Customer::count())->toBe(0)->and(DB::table('sidial_events')->count())->toBe(0);
 });
 
-test('call and engine change alone do not create a lead; manual outcome uses business status and mapped owner', function () {
+test('call and engine change alone do not create a lead; manual outcome uses business status and owner identified by email', function () {
     sidialCall($this);
     sidialEvent($this, 1, 80, 'In chiamata', 'engine');
     $this->sync->run();
@@ -138,11 +137,92 @@ test('late gap fills and older timestamps never roll the customer back', functio
         ->and(DB::table('sidial_events')->count())->toBe(0);
 });
 
-test('retry budget sends missing mappings and invalid identities to review and manual retry recovers', function ($variant, $reason) {
+test('operator email ignores case and surrounding spaces on both sides', function () {
+    $this->owner->update(['email' => ' Agent@example.test ']);
+    $this->replica->table('users')->update(['email' => '  agent@EXAMPLE.TEST ']);
     sidialCall($this);
     sidialEvent($this);
-    if ($variant === 'mapping') {
-        DB::table('sidial_operators')->delete();
+    $this->sync->run();
+    expect(Customer::sole()->user_id)->toBe($this->owner->id);
+    $this->assertDatabaseCount('sidial_operators', 0);
+});
+
+test('unusable or ambiguous operators stay pending even with a legacy link', function ($variant, $reason) {
+    $owner = $this->owner;
+    $users = $this->replica->table('users');
+    $duplicate = ['id' => 82, 'username' => 'other', 'email' => ' '.strtoupper($owner->email).' ', 'active' => 'y'];
+    DB::table('sidial_operators')->insert(['operator_id' => 81, 'user_id' => $owner->id]);
+    match ($variant) {
+        'missing' => $users->update(['email' => null]),
+        'blank' => $users->update(['email' => '  ']),
+        'invalid' => $users->update(['email' => 'invalid']),
+        'unknown' => $users->update(['email' => 'different@example.test']),
+        'inactive' => $users->update(['active' => 'n']),
+        'duplicate' => $users->insert($duplicate),
+        'username' => $users->insert(['username' => 'operator'] + $duplicate),
+        'crm' => User::factory()->create(['email' => $duplicate['email']]),
+        'deleted' => $owner->delete(),
+    };
+    sidialCall($this);
+    sidialEvent($this);
+    $this->sync->run();
+    $this->assertDatabaseCount('customers', 0);
+    $this->assertDatabaseHas('sidial_events', ['event_id' => 1, 'reason' => $reason, 'attempts' => 1]);
+})->with([
+    ['missing', 'missing_operator_email'], ['blank', 'missing_operator_email'],
+    ['invalid', 'invalid_operator_email'], ['unknown', 'unmatched_operator_email'],
+    ['inactive', 'inactive_operator'], ['duplicate', 'duplicate_sidial_email'],
+    ['username', 'unknown_operator'], ['crm', 'duplicate_crm_email'], ['deleted', 'inactive_crm_user'],
+]);
+
+test('legacy conflicts block assignment in either direction until resolved', function (bool $reverse) {
+    DB::table('sidial_operators')->insert([
+        'operator_id' => $reverse ? 82 : 81,
+        'user_id' => $reverse ? $this->owner->id : User::factory()->create()->id,
+    ]);
+    sidialCall($this);
+    sidialEvent($this);
+    $this->sync->run();
+    $this->assertDatabaseCount('customers', 0);
+    $this->assertDatabaseHas('sidial_events', ['reason' => 'mapping_conflict']);
+    DB::table('sidial_operators')->update(['operator_id' => 81, 'user_id' => $this->owner->id]);
+    $this->travel(2)->minutes();
+    $this->sync->run();
+    expect(Customer::sole()->user_id)->toBe($this->owner->id);
+})->with([true, false]);
+
+test('automatic retry rechecks CRM email and create permission before updating a lead', function () {
+    sidialCall($this);
+    sidialEvent($this);
+    $this->sync->run();
+    $lead = Customer::sole();
+    $email = $this->owner->email;
+    $this->owner->update(['email' => 'different@example.test']);
+    sidialCall($this, 125);
+    sidialEvent($this, 2, 150);
+    $this->sync->run();
+    $this->assertDatabaseHas('sidial_events', ['event_id' => 2, 'reason' => 'unmatched_operator_email']);
+
+    $this->owner->update(['email' => $email]);
+    $this->owner->revokePermissionTo('create leads');
+    $this->travel(2)->minutes();
+    $this->sync->run();
+    $this->assertDatabaseHas('sidial_events', ['event_id' => 2, 'reason' => 'unauthorized']);
+    expect($lead->refresh()->sidial_event_id)->toBe(1);
+
+    $this->owner->givePermissionTo('create leads');
+    $this->travel(3)->minutes();
+    $this->sync->run();
+    $this->assertDatabaseCount('sidial_events', 0);
+    $this->assertDatabaseCount('customers', 1);
+    $this->assertDatabaseHas('customers', ['id' => $lead->id, 'sidial_event_id' => 2, 'user_id' => $this->owner->id]);
+});
+
+test('retry budget sends unmatched emails and invalid identities to review and manual retry recovers', function ($variant, $reason) {
+    sidialCall($this);
+    sidialEvent($this);
+    if ($variant === 'email') {
+        $this->owner->update(['email' => 'old@example.test']);
     }
     if ($variant === 'identity') {
         $this->replica->table('leads')->update(['name' => '']);
@@ -158,11 +238,14 @@ test('retry budget sends missing mappings and invalid identities to review and m
         ->and(DB::table('sidial_events')->value('needs_review'))->toBe(1);
     $this->owner->givePermissionTo('create leads');
     $this->replica->table('leads')->update(['name' => 'Prova']);
-    $this->artisan('sidial:map', ['operator' => 81, 'user' => $this->owner->id])->assertSuccessful();
+    if ($variant === 'email') {
+        $this->owner->update(['email' => $this->replica->table('users')->value('email')]);
+    }
     $this->artisan('sidial:retry', ['event' => 1])->assertSuccessful();
     $this->sync->run();
-    expect(Customer::count())->toBe(1);
-})->with([['mapping', 'missing_mapping'], ['identity', 'missing_identity'], ['denied', 'unauthorized']]);
+    expect(Customer::sole()->user_id)->toBe($this->owner->id);
+    $this->assertDatabaseCount('sidial_events', 0);
+})->with([['email', 'unmatched_operator_email'], ['identity', 'missing_identity'], ['denied', 'unauthorized']]);
 
 test('replica query failure rolls capture back and the job resumes at the same cursor', function () {
     sidialEvent($this);
@@ -191,8 +274,7 @@ test('different operators require CRM update and assignment rights and preserve 
     sidialCall($this);
     $this->sync->run();
     $next = User::factory()->create()->givePermissionTo(['create leads', 'update leads']);
-    $this->replica->table('users')->insert(['id' => 82, 'username' => 'other']);
-    $this->artisan('sidial:map', ['operator' => 82, 'user' => $next->id])->assertSuccessful();
+    $this->replica->table('users')->insert(['id' => 82, 'username' => 'other', 'email' => $next->email, 'active' => 'y']);
     sidialCall($this, 125, 'Non Interessato', 'Risposto', 82);
     sidialEvent($this, 2, 150, 'Non Interessato', 'agent', 'other');
     $this->sync->run();
@@ -258,7 +340,7 @@ function sidialPortalLinks(string $html): DOMNodeList
 
 test('synthetic calls create and update one editable lead in the operators CRM', function () {
     $this->owner->assignRole('consultant');
-    $this->assertDatabaseHas('sidial_operators', ['operator_id' => 81, 'user_id' => $this->owner->id]);
+    $this->assertDatabaseCount('sidial_operators', 0);
     $this->assertDatabaseHas('sidial_checkpoint', ['id' => 1, 'cursor' => 0]);
     sidialCall($this);
     $this->artisan('sidial:sync')->assertSuccessful();
