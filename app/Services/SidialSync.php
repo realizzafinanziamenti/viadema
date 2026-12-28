@@ -151,16 +151,18 @@ class SidialSync
             return $reason;
         }
         $outcome = trim((string) $event->leadStatus);
-        $fields = ['name as first_name', 'surname as last_name', 'phone1', 'phone2', 'phone3', 'phone4', 'email', 'fiscalCode as tax_id', 'notes', 'address1 as address', 'municipality as city', 'province as state', 'zipCode as postal_code'];
+        $fields = ['name', 'surname', 'phone1', 'phone2', 'phone3', 'phone4', 'email', 'fiscalCode as tax_id', 'notes', 'address1 as address', 'municipality as city', 'province as state', 'zipCode as postal_code'];
         $record = $db->table('leads')->where('id', $event->leadId)->first($fields);
         if (! $record) {
             return 'missing_contact';
         }
+        $identity = SidialNameNormalizer::normalize($record->name, $record->surname, $lead->first_name, $lead->last_name);
+        unset($record->name, $record->surname);
         $record->phone = collect([$record->phone1, $record->phone2, $record->phone3, $record->phone4])
             ->map(fn ($phone) => preg_replace('/[\s()\-]/', '', (string) $phone))
             ->first(fn ($phone) => preg_match('/^\+?\d{10,23}$|^\d{24}$/D', $phone));
         unset($record->phone1, $record->phone2, $record->phone3, $record->phone4);
-        $values = array_filter((array) $record, fn ($v) => filled($v));
+        $values = ($identity ?? []) + array_filter((array) $record, fn ($v) => filled($v));
         if (! $lead->exists && ! isset($values['first_name'], $values['last_name'], $values['phone'])) {
             return 'missing_identity';
         }
@@ -205,7 +207,7 @@ class SidialSync
         if ($lead->exists) {
             $duplicates->whereKeyNot($lead->id);
         }
-        if ($duplicates->exists()) {
+        if ($duplicates->exists() || $this->matchesLegacySpacing($lead)) {
             return 'duplicate_identity';
         }
         // Keep the normal customer observers and a CRM audit entry without copying contact details into logs.
@@ -216,6 +218,24 @@ class SidialSync
             ->log('Sincronizzazione lead Sidial');
 
         return null;
+    }
+
+    private function matchesLegacySpacing(Customer $lead): bool
+    {
+        // Only multi-word fields need a second check for legacy internal whitespace.
+        if (! preg_match('/\s/u', $lead->first_name.$lead->last_name)) {
+            return false;
+        }
+
+        $contacts = Customer::where('phone', $lead->phone);
+        if ($lead->exists) {
+            $contacts->whereKeyNot($lead->id);
+        }
+
+        return $contacts->select('first_name', 'last_name')->toBase()->get()->contains(
+            fn ($contact) => SidialNameNormalizer::sameField($lead->first_name, $contact->first_name)
+                && SidialNameNormalizer::sameField($lead->last_name, $contact->last_name)
+        );
     }
 
     private function resolveUser(object $operator): User|string
