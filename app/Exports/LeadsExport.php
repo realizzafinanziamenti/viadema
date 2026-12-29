@@ -90,7 +90,7 @@ class LeadsExport extends StringValueBinder implements
             $lead->customerType?->name ?? '',
             $lead->lead_status?->getLabelText() ?? '',
             $this->formatDate($lead->recontact_date),
-            $opportunity?->acquisition_channel?->getLabelText() ?? '',
+            $opportunity?->acquisition_channel?->getLabelText() ?? $lead->lead_source?->getLabelText() ?? '',
             $lead->phone ?? '',
             $lead->email ?? '',
             $this->formatDate($lead->date_of_birth),

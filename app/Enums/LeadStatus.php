@@ -25,6 +25,9 @@ enum LeadStatus: string
     case EXTERNAL_RENEWAL_NOT_INTERESTED = 'Rinnovo esterno N.I.';
     case UNREACHABLE = 'Irreperibile';
     case NOT_ANSWERING = 'Non risponde';
+    case ALREADY_RENEWED = 'Ha già rinnovato';
+    case WRONG_NUMBER = 'Numero errato';
+    case DECEASED = 'Deceduto';
     case INTERESTED = 'Interessato';
 
     public static function assignmentRule(?self $current): Enum
@@ -33,11 +36,26 @@ enum LeadStatus: string
             ->except($current === self::NOT_FEASIBLE ? [] : [self::NOT_FEASIBLE]);
     }
 
+    public function excludesSidialCreation(): bool
+    {
+        return in_array($this, [self::WRONG_NUMBER, self::NOT_ANSWERING, self::DECEASED], true);
+    }
+
+    public static function normalizeOutcome(?string $text): string
+    {
+        $value = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $text ?? '')));
+
+        return match ($value) {
+            'ha gi rinnovato', 'ha gia rinnovato' => mb_strtolower(self::ALREADY_RENEWED->value),
+            default => $value,
+        };
+    }
+
     public static function fromImport(?string $text): self
     {
-        $normalized = strtolower(trim(preg_replace('/\s+/u', ' ', $text ?? '')));
+        $normalized = self::normalizeOutcome($text);
         foreach (self::cases() as $status) {
-            if ($normalized === strtolower($status->value) || $normalized === strtolower($status->getLabelText())) {
+            if ($normalized === mb_strtolower($status->value) || $normalized === mb_strtolower($status->getLabelText())) {
                 return $status;
             }
         }
@@ -70,6 +88,7 @@ enum LeadStatus: string
             self::EXTERNAL_RENEWAL_NOT_INTERESTED => 'Rinnovo esterno N.I.',
             self::UNREACHABLE => 'Irreperibile',
             self::NOT_ANSWERING => 'Non risponde',
+            self::ALREADY_RENEWED, self::WRONG_NUMBER, self::DECEASED => $this->value,
             self::INTERESTED => 'Interessato',
         };
     }
@@ -99,6 +118,8 @@ enum LeadStatus: string
             self::EXTERNAL_RENEWAL_NOT_INTERESTED => 'lead-status-in-negotiation',
             self::UNREACHABLE => 'lead-status-in-negotiation',
             self::NOT_ANSWERING => 'lead-status-in-negotiation',
+            self::ALREADY_RENEWED => 'lead-status-to-recontact',
+            self::WRONG_NUMBER, self::DECEASED => 'lead-status-not-feasible',
             self::INTERESTED => 'lead-status-new',
 
         };

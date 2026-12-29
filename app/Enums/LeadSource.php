@@ -4,6 +4,7 @@ namespace App\Enums;
 
 enum LeadSource: string
 {
+    case DB_SIDIAL = 'db_sidial';
     case TIK_TOK = 'tik_tok';
     case META = 'meta';
     case SEARCH_ENGINE = 'search_engine';
@@ -21,6 +22,7 @@ enum LeadSource: string
     public function getLabelText(): string
     {
         return match ($this) {
+            self::DB_SIDIAL => 'DB Sidial',
             self::TIK_TOK => 'Tik Tok',
             self::META => 'Meta',
             self::SEARCH_ENGINE => 'Motore di Ricerca',
