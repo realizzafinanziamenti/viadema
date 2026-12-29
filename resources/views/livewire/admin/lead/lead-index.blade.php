@@ -311,7 +311,7 @@
 
                         <x-table-data
                             truncate
-                            label="{{ $lead->latestPracticeOpportunity?->acquisition_channel?->getLabelText() ?? 'N/D' }}"
+                            label="{{ $lead->latestPracticeOpportunity?->acquisition_channel?->getLabelText() ?? $lead->lead_source?->getLabelText() ?? 'N/D' }}"
                         />
 
                         <x-table-data

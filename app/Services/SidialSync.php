@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\CustomerStatus;
+use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
 use App\Models\Customer;
 use App\Models\User;
@@ -151,13 +152,22 @@ class SidialSync
             return $reason;
         }
         $outcome = trim((string) $event->leadStatus);
+        $status = LeadStatus::fromImport($outcome);
+        if (! $lead->exists && $status->excludesSidialCreation()) {
+            return null;
+        }
         $fields = ['name', 'surname', 'phone1', 'phone2', 'phone3', 'phone4', 'email', 'fiscalCode as tax_id', 'notes', 'address1 as address', 'municipality as city', 'province as state', 'zipCode as postal_code'];
-        $record = $db->table('leads')->where('id', $event->leadId)->first($fields);
+        // callbackDatetime can survive cancellation. Only use a matching active recall.
+        $record = $db->table('leads')->where('id', $event->leadId)->select($fields)
+            ->selectSub($db->table('recalls')->select('whenCall')
+                ->whereColumn('lead', 'leads.id')->whereColumn('whenCall', 'leads.callbackDatetime')
+                ->where('active', 'y')->limit(1), 'callback_at')->first();
         if (! $record) {
             return 'missing_contact';
         }
         $identity = SidialNameNormalizer::normalize($record->name, $record->surname, $lead->first_name, $lead->last_name);
-        unset($record->name, $record->surname);
+        $callback = $record->callback_at;
+        unset($record->name, $record->surname, $record->callback_at);
         $record->phone = collect([$record->phone1, $record->phone2, $record->phone3, $record->phone4])
             ->map(fn ($phone) => preg_replace('/[\s()\-]/', '', (string) $phone))
             ->first(fn ($phone) => preg_match('/^\+?\d{10,23}$|^\d{24}$/D', $phone));
@@ -166,10 +176,16 @@ class SidialSync
         if (! $lead->exists && ! isset($values['first_name'], $values['last_name'], $values['phone'])) {
             return 'missing_identity';
         }
-        $status = LeadStatus::fromImport($outcome);
         if (($status === LeadStatus::NEW && ! in_array(mb_strtolower($outcome), ['new', 'nuovo'], true))
             || ($status === LeadStatus::NOT_FEASIBLE && $lead->lead_status !== $status)) {
             $status = null;
+        }
+        if (! $lead->exists) {
+            $values['lead_source'] = LeadSource::DB_SIDIAL;
+        }
+        if (is_string($callback) && preg_match('/^(\d{4})-(\d\d)-(\d\d) (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/D', $callback, $parts)
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+            $values['recontact_date'] = substr($callback, 0, 10);
         }
         $values['user_id'] = $user->id;
         if ($lead->exists && $lead->user_id !== $user->id && $user->cannot('assign lead to user')) {
@@ -184,11 +200,11 @@ class SidialSync
         $hashes = json_decode($lead->sidial_hashes ?? '{}', true);
         foreach ($values as $key => $value) {
             $current = $lead->getRawOriginal($key);
-            if ($lead->exists && (isset($hashes[$key]) ? $hashes[$key] !== hash('sha256', (string) $current) : filled($current))) {
+            if ($lead->exists && (isset($hashes[$key]) ? $hashes[$key] !== $this->fieldHash($key, $current) : filled($current))) {
                 continue;
             }
             $lead->$key = $value;
-            $hashes[$key] = hash('sha256', (string) $lead->getAttributes()[$key]);
+            $hashes[$key] = $this->fieldHash($key, $lead->getAttributes()[$key]);
         }
         $lead->customer_status = CustomerStatus::LEAD;
         $lead->sidial_id = $event->leadId;
@@ -218,6 +234,12 @@ class SidialSync
             ->log('Sincronizzazione lead Sidial');
 
         return null;
+    }
+
+    private function fieldHash(string $key, mixed $value): string
+    {
+        // Eloquent serializes midnight, MariaDB returns only the DATE.
+        return hash('sha256', $key === 'recontact_date' ? substr((string) $value, 0, 10) : (string) $value);
     }
 
     private function matchesLegacySpacing(Customer $lead): bool
@@ -295,12 +317,11 @@ class SidialSync
         if ($call->whenCall === $calls->get(1)?->whenCall) {
             return 'ambiguous_cdr';
         }
-        $aliases = ['Ha Già Rinnovato' => 'Ha Gi Rinnovato', 'Già cliente Fides' => 'Gi cliente Fides'];
-        $outcome = trim((string) $event->leadStatus);
-        if (in_array(mb_strtolower(trim((string) $call->status)), ['', 'in chiamata'], true)
-            || in_array(mb_strtolower($outcome), ['', 'in chiamata'], true)
-            || (mb_strtolower(trim((string) $call->leadStatus)) !== mb_strtolower($outcome)
-                && ($aliases[$outcome] ?? false) !== $call->leadStatus)) {
+        $outcome = LeadStatus::normalizeOutcome($event->leadStatus);
+        $cdr = LeadStatus::normalizeOutcome($call->leadStatus);
+        if (in_array(LeadStatus::normalizeOutcome($call->status), ['', 'in chiamata'], true)
+            || in_array($outcome, ['', 'in chiamata'], true)
+            || ($cdr !== $outcome && ! ($outcome === 'già cliente fides' && $cdr === 'gi cliente fides'))) {
             return 'cdr_mismatch';
         }
         $previous = $db->table('leadsStatusChangeLogRepl')->where('leadId', $event->leadId)

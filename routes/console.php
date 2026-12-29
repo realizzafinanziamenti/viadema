@@ -82,7 +82,8 @@ Artisan::command('sidial:diagnose {--operator=} {--user=} {--lead=}', function (
         foreach ([
             'leadsStatusChangeLogRepl' => 'id leadId whenDate username leadStatus actionType',
             'leadsCdrRepl' => 'id lead user whenCall status leadStatus',
-            'leads' => 'id name surname phone1 phone2 phone3 phone4 email fiscalCode notes address1 municipality province zipCode',
+            'leads' => 'id name surname phone1 phone2 phone3 phone4 email fiscalCode notes address1 municipality province zipCode callbackDatetime',
+            'recalls' => 'lead whenCall active',
             'users' => 'id username email active',
             'leadsLog' => 'leadid userId field createdWhen',
         ] as $table => $columns) {
@@ -96,7 +97,7 @@ Artisan::command('sidial:diagnose {--operator=} {--user=} {--lead=}', function (
             $user = User::find($id);
             $this->line('Utente CRM abilitato alla creazione '.($user && Gate::forUser($user)->allows('create', [Customer::class, CustomerStatus::LEAD]) ? 'si' : 'no'));
         }
-        if (! Schema::hasColumn('customers', 'sidial_event_at')) {
+        if (! Schema::hasColumns('customers', ['sidial_event_at', 'lead_source'])) {
             $this->error('Migrazioni Sidial da applicare nel CRM di collaudo.');
 
             return 1;

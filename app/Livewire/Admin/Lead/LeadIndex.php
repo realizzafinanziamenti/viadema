@@ -235,7 +235,7 @@ private function filteredLeadQuery(): Builder
         ->when(trim($this->search) !== '', function (Builder $query) {
             $search = trim($this->search);
             $statuses = collect(LeadStatus::cases())
-                ->filter(fn (LeadStatus $status) => stripos($status->getLabelText(), $search) !== false)
+                ->filter(fn (LeadStatus $status) => mb_stripos($status->getLabelText(), $search) !== false)
                 ->pluck('value');
             $query->where(fn (Builder $match) => $match->filterBySearch($search)->orWhereIn('lead_status', $statuses));
         });
@@ -1429,7 +1429,6 @@ public function sortBy(string $field): void
     private function hasPracticeOpportunityFilters(): bool
 {
     return collect([
-        $this->selectedLeadSourceForFilter,
         $this->selectedProductTypeForFilter,
         $this->selectedProductSubtypeForFilter,
         $this->selectedInsuranceForFilter,
@@ -1458,10 +1457,9 @@ private function applyPracticeOpportunityFilters(
     Builder $query
 ): void {
     if ($this->selectedLeadSourceForFilter !== null) {
-        $query->where(
-            'acquisition_channel',
-            $this->selectedLeadSourceForFilter
-        );
+        $query->where(fn (Builder $source) => $source
+            ->where('acquisition_channel', $this->selectedLeadSourceForFilter)
+            ->orWhere('customers.lead_source', $this->selectedLeadSourceForFilter));
     }
     if ($this->selectedProductTypeForFilter !== null) {
         $query->where(
@@ -1627,7 +1625,12 @@ private function applyPracticeOpportunityFilters(
         if ($this->recontactDateMax) {
             $query->whereDate('recontact_date', '<=', $this->recontactDateMax);
         }
-        if ($this->hasPracticeOpportunityFilters()) {
+        if ($this->selectedLeadSourceForFilter !== null && ! $this->hasPracticeOpportunityFilters()) {
+            $query->where(fn (Builder $source) => $source
+                ->where('lead_source', $this->selectedLeadSourceForFilter)
+                ->orWhereHas('practiceOpportunities', fn (Builder $opportunity) => $opportunity
+                    ->where('acquisition_channel', $this->selectedLeadSourceForFilter)));
+        } elseif ($this->hasPracticeOpportunityFilters()) {
             $query->whereHas(
                 'practiceOpportunities',
                 function (Builder $opportunityQuery): void {
