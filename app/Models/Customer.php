@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CustomerStatus;
 use App\Enums\LeadCommunication;
+use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
 use App\Observers\CustomerObserver;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -24,6 +25,13 @@ use Illuminate\Validation\ValidationException;
 class Customer extends Model
 {
     use SoftDeletes, HasFactory, LogsActivity;
+
+    public function scopeMatchingLeadIdentity(Builder $query, string $firstName, string $lastName, string $phone): Builder
+    {
+        return $query->where('phone', $phone)
+            ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($firstName))])
+            ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim($lastName))]);
+    }
 
     protected static function booted(): void
 {
@@ -61,6 +69,7 @@ class Customer extends Model
         'state',
         'postal_code',
         'customer_status', // LEAD or CUSTOMER
+        'lead_source',
         'lead_status', // NEW, CONTACTED, WAITING_REPLY, etc.
         'notes',
         'recontact_date',
@@ -77,6 +86,7 @@ class Customer extends Model
         return [
             'date_of_birth' => 'datetime',
             'customer_status' => CustomerStatus::class,
+            'lead_source' => LeadSource::class,
             'lead_status' => LeadStatus::class,
             'recontact_date' => 'date',
             'recontact_notified_for_date' => 'date',

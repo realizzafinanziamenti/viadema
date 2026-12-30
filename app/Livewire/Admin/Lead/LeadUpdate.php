@@ -2,56 +2,68 @@
 
 namespace App\Livewire\Admin\Lead;
 
-use App\Enums\LeadCommunication;
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
+use App\Enums\ProductionType;
 use App\Livewire\Forms\CustomerForm;
+use App\Livewire\Forms\PracticeOpportunityForm;
 use App\Models\Customer;
 use App\Models\CustomerType;
-use App\Models\User;
-use App\Traits\EnumHelper;
-use App\Traits\InteractsWithDropdowns;
-use Illuminate\Support\Facades\Gate;
-use Livewire\Attributes\Layout;
-use Livewire\Component;
-use App\Livewire\Forms\PracticeOpportunityForm;
-use Illuminate\Support\Facades\DB;
-use App\Enums\ProductionType;
 use App\Models\FinancialTable;
-use App\Models\ProductType;
-use App\Models\ProductSubtype;
 use App\Models\Installment;
 use App\Models\Insurance;
+use App\Models\ProductSubtype;
+use App\Models\ProductType;
+use App\Models\User;
 use App\Services\PracticeAttachments;
-use Masmerise\Toaster\Toaster;
-use Illuminate\Support\Facades\Storage;
+use App\Traits\EnumHelper;
+use App\Traits\InteractsWithDropdowns;
 use Illuminate\Auth\Access\AuthorizationException;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Layout;
+use Livewire\Component;
+use Masmerise\Toaster\Toaster;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 class LeadUpdate extends Component
 {
-    use InteractsWithDropdowns, EnumHelper;
     use \App\Traits\HandlesLeadAttachments;
+    use EnumHelper, InteractsWithDropdowns;
 
     public PracticeOpportunityForm $opportunityForm;
 
     public Customer $lead;
+
     // customer form component
     public CustomerForm $form;
+
     public string $search = '';
+
     public array $teamMembers = [];
+
     public array $customerTypes = [];
+
     public array $leadSources = [];
+
     public array $leadStatuses = [];
+
     public array $productTypes = [];
+
     public array $productSubtypes = [];
+
     public array $installments = [];
+
     public array $insurances = [];
+
     public array $financialTables = [];
+
     public array $productionTypes = [];
+
     public function setOpportunityIsRenewal($value = null): void
     {
         $this->opportunityForm->isRenewal = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
@@ -88,17 +100,17 @@ class LeadUpdate extends Component
         $this->setFormSelectValue('customerTypeId', $value);
     }
 
-/**
- * Set acquisition channel on the practice opportunity.
- */
-public function setOpportunityAcquisitionChannel(?string $value = null): void
-{
-    $this->setFormSelectValue(
-        'acquisitionChannel',
-        $value,
-        form: 'opportunityForm'
-    );
-}
+    /**
+     * Set acquisition channel on the practice opportunity.
+     */
+    public function setOpportunityAcquisitionChannel(?string $value = null): void
+    {
+        $this->setFormSelectValue(
+            'acquisitionChannel',
+            $value,
+            form: 'opportunityForm'
+        );
+    }
 
     /**
      * Set lead status
@@ -130,10 +142,16 @@ public function setOpportunityAcquisitionChannel(?string $value = null): void
                 if (! $lead) {
                     throw new RuntimeException('Salvataggio del lead non riuscito.');
                 }
+                // A Sidial lead can be edited before the operator enters any opportunity data.
+                if ($lead->sidial_id !== null && ! $this->opportunityForm->opportunity && ! $this->attachments
+                    && ! collect($this->opportunityForm->all())->contains(fn ($value) => $value !== false && filled($value))) {
+                    return $lead;
+                }
                 $opportunity = $this->opportunityForm->updateOrCreate($lead);
                 foreach ($this->attachments as $file) {
                     $stored[] = app(PracticeAttachments::class)->store($opportunity, $file)->file_path;
                 }
+
                 return $lead;
             });
         } catch (Throwable $exception) {
@@ -147,6 +165,7 @@ public function setOpportunityAcquisitionChannel(?string $value = null): void
             }
             report($exception);
             Toaster::error('Errore durante il salvataggio del lead e degli allegati. Riprova.');
+
             return;
         }
         $this->attachments = [];
@@ -155,6 +174,7 @@ public function setOpportunityAcquisitionChannel(?string $value = null): void
 
         $this->redirectRoute('lead.show', ['id' => $lead->id], navigate: true);
     }
+
     public function setOpportunityProductType(?int $value = null): void
     {
         $this->opportunityForm->productTypeId = $value;
@@ -174,6 +194,7 @@ public function setOpportunityAcquisitionChannel(?string $value = null): void
     {
         $this->opportunityForm->insuranceId = $value;
     }
+
     /**
      * Initialize lists.
      */
@@ -186,8 +207,8 @@ public function setOpportunityAcquisitionChannel(?string $value = null): void
         $this->financialTables = FinancialTable::orderBy('percentage')->pluck('percentage', 'id')->toArray();
         $this->productionTypes = $this->getEnumOptions(ProductionType::class);
         $this->customerTypes = CustomerType::orderBy('name')
-        ->pluck('name', 'id')
-        ->toArray();
+            ->pluck('name', 'id')
+            ->toArray();
 
         $this->leadSources = $this->getEnumOptions(LeadSource::class);
         $this->leadStatuses = $this->getEnumOptions(LeadStatus::class);

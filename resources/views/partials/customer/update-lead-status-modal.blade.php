@@ -6,7 +6,7 @@
             {{-- Lead Status Dropdown --}}
             <div class="flex flex-col gap-1.5">
                 <flux:label>Stato profilo</flux:label>
-                <x-dropdown-select size="sm" :selectable-items="$leadStatuses" :selected="$selectedLeadStatus" placeholder='Seleziona stato'
+                <x-dropdown-select size="sm" :selectable-items="$leadStatuses" :excluded-value="\App\Enums\LeadStatus::NOT_FEASIBLE->value" :selected="$selectedLeadStatus" placeholder='Seleziona stato'
                     setFunction="setLeadStatus" :has-error="$errors->has('selectedLeadStatus')" />
 
                 <flux:error name="selectedLeadStatus" />

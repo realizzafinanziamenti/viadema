@@ -1,7 +1,7 @@
 <div class="grid grid-cols-2 gap-6">
 
     {{-- Customer Select --}}
-    @if (!$customerPreselected)
+    @if (!$customerPreselected && !(isset($practice) && (auth()->user()->isConsultant() || auth()->user()->isExternal())))
         <div class="flex flex-col gap-1.5 col-span-2">
             <div class="flex items-center justify-between">
                 <flux:label>

@@ -53,9 +53,16 @@
             <span class="text-gray-custom-4">Canale di acquisizione: </span>
 
             <span>
-                {{ $opportunity?->acquisition_channel?->getLabelText() ?? 'N/D' }}
+                {{ $opportunity?->acquisition_channel?->getLabelText() ?? $lead->lead_source?->getLabelText() ?? 'N/D' }}
             </span>
         </div>
+
+        @if ($lead->lead_source && $opportunity?->acquisition_channel && $opportunity->acquisition_channel !== $lead->lead_source)
+            <div class="text-sm mb-2.5">
+                <span class="text-gray-custom-4">Provenienza originale del lead</span>
+                <span>{{ $lead->lead_source->getLabelText() }}</span>
+            </div>
+        @endif
 
         <div class="text-sm mb-2.5">
             <span class="text-gray-custom-4">Cellulare: </span>

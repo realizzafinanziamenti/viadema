@@ -327,6 +327,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view practices',
             'create practices',
             'update practices',
+            'update practice status',
             // simulator permissions
             'access simulator',
             'view simulator',

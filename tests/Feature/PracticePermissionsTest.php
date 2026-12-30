@@ -54,17 +54,16 @@ function permissionsPractice(User $owner, PracticeStatus $status = PracticeStatu
     });
 }
 
-test('restricted roles retain own visibility and active permissions with legacy status permission', function ($role, $status) {
+test('assigned practice permissions respect ownership and disbursement', function ($role, $status) {
     $user = permissionsUser($role);
-    $user->givePermissionTo('update practice status');
     $own = permissionsPractice($user, $status);
     $other = permissionsPractice(permissionsUser($role), $status);
     $this->actingAs($user);
 
     expect(Gate::allows('view', $own))->toBeTrue()
-        ->and(Gate::allows('update', $own))->toBe($status !== PracticeStatus::DISBURSED)
-        ->and(Gate::allows('delete', $own))->toBe($status !== PracticeStatus::DISBURSED)
-        ->and(Gate::allows('updateStatus', $own))->toBeFalse();
+        ->and(Gate::allows('update', $own))->toBeTrue()
+        ->and(Gate::allows('delete', $own))->toBeFalse()
+        ->and(Gate::allows('updateStatus', $own))->toBe($status !== PracticeStatus::DISBURSED);
     foreach (['view', 'update', 'delete', 'updateStatus'] as $ability) {
         expect(Gate::allows($ability, $other))->toBeFalse();
     }
@@ -83,10 +82,9 @@ test('back office and superadmin retain practice permissions', function ($role, 
         ->toBe($role === 'superadmin' || $status !== PracticeStatus::DISBURSED);
 })->with(['back_office', 'superadmin'])->with([PracticeStatus::UNDER_REVIEW, PracticeStatus::DISBURSED]);
 
-test('restricted users cannot invoke status actions from index or detail', function ($role) {
+test('users cannot invoke status actions on another users practice', function ($role) {
     $user = permissionsUser($role);
-    $user->givePermissionTo('update practice status');
-    $practice = permissionsPractice($user);
+    $practice = permissionsPractice(permissionsUser($role));
 
     Livewire::actingAs($user)->test(PracticeIndex::class)
         ->assertDontSeeHtml('title="Cambia stato pratica"')
@@ -95,16 +93,12 @@ test('restricted users cannot invoke status actions from index or detail', funct
         ->set('selectedPractice', $practice)
         ->set('selectedPracticeStatus', PracticeStatus::APPROVED->value)
         ->call('updatePracticeStatus')->assertForbidden();
-    Livewire::test(PracticeShow::class, ['id' => $practice->id])
-        ->assertDontSeeHtml('wire:click="openUpdatePracticeStatusModal"')
-        ->call('openUpdatePracticeStatusModal')->assertForbidden();
-    Livewire::test(PracticeShow::class, ['id' => $practice->id])
-        ->set('selectedPracticeStatus', PracticeStatus::APPROVED->value)
-        ->call('updatePracticeStatus')->assertForbidden();
+    Livewire::test(PracticeShow::class, ['id' => $practice->id])->assertForbidden();
+    Livewire::test(PracticeUpdate::class, ['id' => $practice->id])->assertForbidden();
     expect($practice->fresh()->practice_status)->toBe(PracticeStatus::UNDER_REVIEW);
 })->with(['consultant', 'external']);
 
-test('disbursed practices deny direct edit delete and attachment mutation', function ($role) {
+test('assigned disbursed practices allow editing while deletion stays restricted', function ($role) {
     $user = permissionsUser($role);
     $practice = permissionsPractice($user, PracticeStatus::DISBURSED);
     $attachment = $practice->attachments()->create([
@@ -112,10 +106,10 @@ test('disbursed practices deny direct edit delete and attachment mutation', func
         'mime_type' => 'application/pdf', 'file_size' => 10,
     ]);
 
-    Livewire::actingAs($user)->test(PracticeUpdate::class, ['id' => $practice->id])->assertForbidden();
+    Livewire::actingAs($user)->test(PracticeUpdate::class, ['id' => $practice->id])->assertOk();
     Livewire::withQueryParams(['expired' => 1])->test(PracticeIndex::class)
         ->assertDontSeeHtml('selectPracticeForDelete('.$practice->id.')')
-        ->assertDontSeeHtml(route('practice.edit', ['id' => $practice->id]))
+        ->assertSeeHtml(route('practice.edit', ['id' => $practice->id]))
         ->call('selectPracticeForDelete', $practice->id)->assertForbidden();
     Livewire::test(PracticeIndex::class)->set('selectedPractice', $practice)
         ->call('deletePractice')->assertForbidden();
@@ -138,10 +132,9 @@ test('archive and direct detail never expose another users practice', function (
     Livewire::test(PracticeShow::class, ['id' => $other->id])->assertForbidden();
 })->with(['consultant', 'external']);
 
-test('normal form update rejects indirect status changes before any writes', function ($role) {
+test('normal form update rejects changing a disbursed status before any writes', function ($role) {
     $user = permissionsUser($role);
-    $user->givePermissionTo('update practice status');
-    $practice = permissionsPractice($user);
+    $practice = permissionsPractice($user, PracticeStatus::DISBURSED);
     $this->actingAs($user);
     $form = new PracticeForm(new PracticeUpdate, 'practiceForm');
     $form->setPractice($practice);
@@ -150,7 +143,7 @@ test('normal form update rejects indirect status changes before any writes', fun
     $oldNotes = $practice->opportunity->notes;
 
     expect(fn () => $form->update())->toThrow(AuthorizationException::class);
-    expect($practice->fresh()->practice_status)->toBe(PracticeStatus::UNDER_REVIEW)
+    expect($practice->fresh()->practice_status)->toBe(PracticeStatus::DISBURSED)
         ->and($practice->opportunity->fresh()->notes)->toBe($oldNotes);
 })->with(['consultant', 'external']);
 
@@ -175,8 +168,8 @@ test('internal action helpers are not callable via Livewire', function ($method)
     expect($practice->fresh())->not->toBeNull();
 })->with(['selectEntityForAction', 'deleteSelectedEntity']);
 
-test('an active practice cannot be used to delete a disbursed practices attachment', function ($role) {
-    $user = permissionsUser($role);
+test('an active practice cannot be used to delete a disbursed practices attachment', function () {
+    $user = permissionsUser('back_office');
     $active = permissionsPractice($user);
     $disbursed = permissionsPractice($user, PracticeStatus::DISBURSED);
     $attachment = $disbursed->attachments()->create([
@@ -191,7 +184,7 @@ test('an active practice cannot be used to delete a disbursed practices attachme
         expect(fn () => $deletion->call('deleteAttachment'))->toThrow(ModelNotFoundException::class);
     }
     expect($attachment->fresh())->not->toBeNull();
-})->with(['consultant', 'external']);
+});
 
 test('trash denies legacy force delete permission but preserves visibility and restore', function ($role, $type) {
     $user = permissionsUser($role);
@@ -228,7 +221,9 @@ test('seeder removes obsolete permissions without changing back office status pe
         $user = permissionsUser($role);
         expect($user->hasPermissionTo('force delete trash'))->toBeFalse();
         if (in_array($role, ['consultant', 'external'])) {
-            expect($user->hasPermissionTo('update practice status'))->toBeFalse();
+            expect($user->hasPermissionTo('update practice status'))->toBeTrue()
+                ->and($user->hasPermissionTo('assign practice to user'))->toBeFalse()
+                ->and($user->hasPermissionTo('delete practices'))->toBeFalse();
         }
     }
     expect(permissionsUser('back_office')->hasPermissionTo('update practice status'))->toBeTrue();
@@ -248,44 +243,72 @@ test('ordinary form updates remain available to authorized users', function ($ro
         ->and($practice->fresh()->practice_status)->toBe($status);
 })->with([
     ['consultant', PracticeStatus::UNDER_REVIEW],
+    ['consultant', PracticeStatus::DISBURSED],
     ['external', PracticeStatus::UNDER_REVIEW],
+    ['external', PracticeStatus::DISBURSED],
     ['back_office', PracticeStatus::UNDER_REVIEW],
     ['back_office', PracticeStatus::DISBURSED],
     ['superadmin', PracticeStatus::UNDER_REVIEW],
     ['superadmin', PracticeStatus::DISBURSED],
 ]);
 
-test('legacy status manipulation through savePractice leaves both records unchanged', function ($role) {
+test('changing a disbursed status through savePractice leaves both records unchanged', function ($role) {
     $user = permissionsUser($role);
-    $user->givePermissionTo('update practice status');
-    $practice = permissionsPractice($user);
+    $practice = permissionsPractice($user, PracticeStatus::DISBURSED);
     $oldName = $practice->customer->first_name;
     Livewire::actingAs($user)->test(PracticeUpdate::class, ['id' => $practice->id])
         ->set('practiceForm.practiceStatus', PracticeStatus::APPROVED->value)
         ->set('customerForm.firstName', 'Unauthorized customer change')
         ->call('savePractice')->assertHasNoErrors();
-    expect($practice->fresh()->practice_status)->toBe(PracticeStatus::UNDER_REVIEW)
+    expect($practice->fresh()->practice_status)->toBe(PracticeStatus::DISBURSED)
         ->and($practice->customer->fresh()->first_name)->toBe($oldName);
 })->with(['consultant', 'external']);
 
 test('authorized roles can still change status through Livewire', function ($role) {
     $user = permissionsUser($role);
-    $practice = permissionsPractice(permissionsUser('consultant'));
+    $practice = permissionsPractice($user);
     Livewire::actingAs($user)->test(PracticeIndex::class)
         ->assertSeeHtml('title="Cambia stato pratica"')
         ->call('selectPracticeForStatus', $practice->id)
         ->set('selectedPracticeStatus', PracticeStatus::APPROVED->value)
         ->call('updatePracticeStatus')->assertHasNoErrors();
     expect($practice->fresh()->practice_status)->toBe(PracticeStatus::APPROVED);
-})->with(['back_office', 'superadmin']);
+    Livewire::test(PracticeShow::class, ['id' => $practice->id])
+        ->call('openUpdatePracticeStatusModal')
+        ->set('selectedPracticeStatus', PracticeStatus::UNDER_REVIEW->value)
+        ->call('updatePracticeStatus')->assertHasNoErrors();
+    expect($practice->fresh()->practice_status)->toBe(PracticeStatus::UNDER_REVIEW);
+})->with(['consultant', 'external', 'back_office', 'superadmin']);
 
-test('active deletion still works through the authorized internal helper', function ($role) {
+test('assigned users cannot delete an active practice', function ($role) {
     $user = permissionsUser($role);
     $practice = permissionsPractice($user);
     Livewire::actingAs($user)->test(PracticeIndex::class)
-        ->call('selectPracticeForDelete', $practice->id)->call('deletePractice');
-    expect($practice->fresh()->trashed())->toBeTrue();
+        ->call('selectPracticeForDelete', $practice->id)->assertForbidden();
+    expect($practice->fresh()->trashed())->toBeFalse();
 })->with(['consultant', 'external']);
+
+test('status changes require all three permissions on the assigned practice', function ($permission) {
+    $user = permissionsUser('consultant');
+    $practice = permissionsPractice($user);
+    $user->roles()->firstOrFail()->revokePermissionTo($permission);
+    $this->actingAs($user->fresh());
+    expect(Gate::allows('updateStatus', $practice))->toBeFalse();
+})->with(['view practices', 'update practices', 'update practice status']);
+
+test('migration grants status permission to existing roles idempotently', function () {
+    $users = collect(['consultant', 'external', 'observer'])->map(fn ($role) => permissionsUser($role));
+    foreach ($users->take(2) as $user) {
+        $user->roles()->firstOrFail()->revokePermissionTo('update practice status');
+    }
+
+    $migration = require database_path('migrations/2026_12_11_000001_enable_practice_edits_for_assigned_roles.php');
+    $migration->up();
+    $migration->up();
+
+    expect($users->map(fn ($user) => $user->fresh()->hasPermissionTo('update practice status'))->all())
+        ->toBe([true, true, false]);
+});
 
 test('an open Livewire edit cannot save or reassign a newly disbursed practice', function ($role) {
     $user = permissionsUser($role);
@@ -295,7 +318,8 @@ test('an open Livewire edit cannot save or reassign a newly disbursed practice',
     Practice::whereKey($practice->id)->update(['practice_status' => PracticeStatus::DISBURSED->value]);
     $component->set('practiceForm.userId', $other->id)
         ->set('practiceForm.notes', 'Denied edit')
-        ->call('savePractice')->assertForbidden();
+        ->call('savePractice');
     expect($practice->fresh()->user_id)->toBe($user->id)
+        ->and($practice->opportunity->fresh()->notes)->not->toBe('Denied edit')
         ->and($practice->fresh()->practice_status)->toBe(PracticeStatus::DISBURSED);
 })->with(['consultant', 'external']);

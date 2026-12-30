@@ -1,4 +1,5 @@
 @props([
+    'excludedValue' => null,
     'selected' => null, // valore effettivamente selezionato
     'placeholder' => '',
     'selectableItems' => [],
@@ -17,6 +18,10 @@
         $selected !== null && array_key_exists($selected, $selectableItems)
             ? $selectableItems[$selected]
             : $placeholder;
+
+    if ($excludedValue !== null) {
+        unset($selectableItems[$excludedValue]);
+    }
 @endphp
 
 <x-dropdown align="{{ $align }}" width="{{ $width }}">

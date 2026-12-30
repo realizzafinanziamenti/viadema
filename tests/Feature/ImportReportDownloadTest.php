@@ -437,3 +437,25 @@ test('livewire denies users without import permission', function ($component) {
     Livewire::actingAs(User::factory()->create()->assignRole('consultant'))->test($component)
         ->call('downloadLatestImportReport')->assertForbidden();
 })->with([[PracticeIndex::class], [LeadIndex::class]]);
+
+test('both acquisition channel spellings round trip through Excel and the database', function (ImportReportType $type) {
+    $labels = [
+        'portafoglio_fides' => 'Portafoglio Fides',
+        'lead_ab' => 'LEAD AB',
+        'lead_ia' => 'LEAD IA',
+    ];
+    $inputs = array_merge(array_values($labels), array_keys($labels), ['Portafoglio interno']);
+    $rows = syntheticImportRows(count($inputs));
+    $rows[0][] = 'Canale di acquisizione';
+    foreach ($inputs as $index => $input) {
+        $rows[$index + 1][] = $input;
+    }
+
+    $report = importSyntheticReport($this, $type, [['name' => 'Canali', 'rows' => $rows]]);
+    expect($report->imported_rows)->toBe(count($inputs));
+    $opportunities = \App\Models\PracticeOpportunity::orderBy('id')->get();
+    expect($opportunities->map(fn ($item) => $item->getRawOriginal('acquisition_channel'))->all())
+        ->toBe(array_merge(array_keys($labels), array_keys($labels), ['portafoglio_interno']))
+        ->and($opportunities->map(fn ($item) => $item->acquisition_channel->getLabelText())->all())
+        ->toBe(array_merge(array_values($labels), array_values($labels), ['Portafoglio interno']));
+})->with([ImportReportType::LEADS, ImportReportType::PRACTICES]);

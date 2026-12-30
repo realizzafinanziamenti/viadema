@@ -890,20 +890,7 @@ public function handleImportFailed(ImportFailed $event): void
      */
     protected function parseLeadStatus(?string $status): LeadStatus
     {
-        if (!$status) {
-            return LeadStatus::NEW;
-        }
-
-        $normalized = strtolower(preg_replace('/\s+/', ' ', trim($status)));
-
-        return match (true) {
-            str_contains($normalized, 'nuovo') => LeadStatus::NEW,
-            str_contains($normalized, 'da ricontattare') => LeadStatus::TO_RECONTACT,
-            str_contains($normalized, 'in trattativa') => LeadStatus::IN_NEGOTIATION,
-            str_contains($normalized, 'non fattibile') => LeadStatus::NOT_FEASIBLE,
-            str_contains($normalized, 'fattibile') => LeadStatus::FEASIBLE,
-            default => LeadStatus::NEW,
-        };
+        return LeadStatus::fromImport($status);
     }
 
     /**
@@ -938,25 +925,7 @@ protected function duplicateLeadExists(
     string $lastName,
     string $phone
 ): bool {
-    $normalizedFirstName = mb_strtolower(
-        trim($firstName)
-    );
-
-    $normalizedLastName = mb_strtolower(
-        trim($lastName)
-    );
-
-    return Customer::query()
-        ->whereRaw(
-            'LOWER(TRIM(first_name)) = ?',
-            [$normalizedFirstName]
-        )
-        ->whereRaw(
-            'LOWER(TRIM(last_name)) = ?',
-            [$normalizedLastName]
-        )
-        ->where('phone', $phone)
-        ->exists();
+    return Customer::matchingLeadIdentity($firstName, $lastName, $phone)->exists();
 }
 
     /**

@@ -11,7 +11,6 @@ use App\Traits\InteractsWithDropdowns;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rules\Enum;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Masmerise\Toaster\Toaster;
@@ -61,7 +60,7 @@ class LeadShow extends Component
     Gate::authorize('updateLeadStatus', $this->lead);
 
     $this->validate([
-        'selectedLeadStatus' => ['required', new Enum(LeadStatus::class)],
+        'selectedLeadStatus' => ['required', LeadStatus::assignmentRule($this->lead?->lead_status)],
         'selectedLeadRecontactDate' => ['nullable', 'date'],
     ], [
         'selectedLeadRecontactDate.date' => 'La data ricontatto non è valida.',

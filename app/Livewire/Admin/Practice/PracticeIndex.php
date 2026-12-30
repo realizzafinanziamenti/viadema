@@ -21,6 +21,7 @@ use App\Rules\ExceptEnumValues;
 use App\Traits\EnumHelper;
 use App\Traits\HandlesEntityActions;
 use App\Traits\InteractsWithDropdowns;
+use App\Traits\UpdatesPracticeStatus;
 use App\Traits\WithBulkSelection;
 use Carbon\Carbon;
 use Exception;
@@ -28,7 +29,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\Rules\Enum;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -53,6 +53,8 @@ use App\Traits\AcceptedFileTypes;
 use Illuminate\Database\Eloquent\Builder;
 class PracticeIndex extends Component
 {
+    use UpdatesPracticeStatus;
+
     public ?string $atc = null;
     public ?string $atcType = null;
     public ?string $tempAtc = null;
@@ -945,6 +947,7 @@ public function importPractices(): void
         );
 
         $this->setPracticeStatus($this->selectedPractice->practice_status?->value);
+        $this->disbursementDate = $this->selectedPractice->disbursement_date?->format('Y-m-d') ?? today()->toDateString();
     }
 
     /**
@@ -953,57 +956,9 @@ public function importPractices(): void
      */
     public function updatePracticeStatus(): void
     {
-        Gate::authorize('updateStatus', $this->selectedPractice);
-
-        $rules = [
-            'selectedPracticeStatus' => ['required', 'string', new Enum(PracticeStatus::class)],
-        ];
-
-        // If the selected practice status is DISBURSED, validate the disbursement date
-        if ($this->selectedPracticeStatus === PracticeStatus::DISBURSED->value) {
-            $rules['disbursementDate'] = ['required', 'date'];
-        }
-
-        $this->validate($rules);
-
-        try {
-            $updateData = ['practice_status' => $this->selectedPracticeStatus];
-
-            // If the selected practice status is DISBURSED, set the disbursement date
-            if ($this->selectedPracticeStatus === PracticeStatus::DISBURSED->value) {
-                $updateData['disbursement_date'] = $this->disbursementDate ?? now();
-            }
-
-            // Store old and new status for notification
-            $oldStatus = $this->selectedPractice->practice_status;
-            $newStatus = PracticeStatus::from($this->selectedPracticeStatus);
-
-            DB::transaction(function () use ($updateData, $oldStatus, $newStatus) {
-                $this->selectedPractice->update($updateData);
-
-                // Notify relevant users if the status has changed
-                if ($oldStatus !== $newStatus) {
-                    $this->notifyPracticeStatusChanged($this->selectedPractice, $oldStatus, $newStatus);
-                }
-            });
-
-            Toaster::success('Stato della pratica aggiornato con successo');
-        } catch (Exception $e) {
-            Log::error('Errore durante l\'aggiornamento dello stato della pratica: ' . $e->getMessage());
-            Toaster::error('Errore durante l\'aggiornamento dello stato della pratica');
-        }
-
+        $this->persistPracticeStatus($this->selectedPractice);
         $this->selectedPractice = null;
-        $this->disbursementDate = now()->format('Y-m-d');
         $this->dispatch('close-modal', 'update-practice-status');
-    }
-
-    /**
-     * Notify relevant users about the practice status change.
-     */
-    protected function notifyPracticeStatusChanged(Practice $practice, PracticeStatus $oldStatus, PracticeStatus $newStatus): void
-    {
-        \App\Services\PracticeNotifications::statusChanged($practice, $oldStatus, $newStatus);
     }
 
     /**
@@ -1012,6 +967,8 @@ public function importPractices(): void
      */
     public function selectPracticeForNotes(int $id): void
     {
+        Gate::authorize('view', Practice::findOrFail($id));
+
         $this->selectEntityForAction(
             id: $id,
             modelClass: Practice::class,

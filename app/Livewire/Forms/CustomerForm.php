@@ -128,31 +128,11 @@ class CustomerForm extends Form
                             return;
                         }
 
-                        $firstName = mb_strtolower(
-                            trim(
-                                (string) $this->firstName
-                            )
+                        $query = Customer::matchingLeadIdentity(
+                            $this->firstName,
+                            $this->lastName,
+                            $value
                         );
-
-                        $lastName = mb_strtolower(
-                            trim(
-                                (string) $this->lastName
-                            )
-                        );
-
-                        $query = Customer::query()
-                            ->whereRaw(
-                                'LOWER(TRIM(first_name)) = ?',
-                                [$firstName]
-                            )
-                            ->whereRaw(
-                                'LOWER(TRIM(last_name)) = ?',
-                                [$lastName]
-                            )
-                            ->where(
-                                'phone',
-                                $value
-                            );
 
                         /*
                          * During Lead update, the current
@@ -266,7 +246,7 @@ class CustomerForm extends Form
 
             'string',
 
-            new Enum(LeadStatus::class),
+            LeadStatus::assignmentRule($this->customer?->lead_status),
         ];
 
         return [

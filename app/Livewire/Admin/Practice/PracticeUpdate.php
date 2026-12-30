@@ -25,7 +25,6 @@ use App\Traits\InteractsWithDropdowns;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
@@ -161,6 +160,9 @@ public function setNewCustomerTeamMember(
      */
     public function setCustomer(?int $value = null): void
     {
+        if (auth()->user()->isConsultant() || auth()->user()->isExternal()) {
+            abort_unless($value === $this->practice->customer_id, 403);
+        }
         $this->setFormSelectValue(
             'customerId',
             $value,
@@ -191,10 +193,6 @@ public function setNewCustomerTeamMember(
         $customer = Customer::findOrFail(
             $this->practiceForm->customerId
         );
-
-        if (auth()->user()->isConsultant() || auth()->user()->isExternal()) {
-            Gate::authorize('update', $customer);
-        }
 
         $this->selectedCustomer = $customer;
 
@@ -426,10 +424,7 @@ public function setNewCustomerTeamMember(
             $this->practiceForm->customerId
         );
 
-        Gate::authorize(
-            'update',
-            $customer
-        );
+        Gate::authorize('updateCustomer', [$this->practice, $customer]);
 
         /*
          * Bind the real Customer without overwriting
@@ -574,6 +569,7 @@ public function setNewCustomerTeamMember(
      */
     public function saveCustomer(): void
     {
+        abort_if(auth()->user()->isConsultant() || auth()->user()->isExternal(), 403);
         Gate::authorize(
             'create',
             [
@@ -631,69 +627,12 @@ public function setNewCustomerTeamMember(
      */
     public function savePractice(): void
     {
-        Gate::authorize(
-            'update',
-            $this->practice->fresh()
-        );
-
         try {
-            $practice = DB::transaction(
-                function (): Practice {
-                    $customer =
-                        Customer::query()
-                            ->whereKey(
-                                $this->practiceForm
-                                    ->customerId
-                            )
-                            ->lockForUpdate()
-                            ->firstOrFail();
-
-                    Gate::authorize(
-                        'update',
-                        $customer
-                    );
-
-                    /*
-                     * Do not call setCustomer() here.
-                     *
-                     * That would reload values from the database
-                     * and overwrite Step 1 edits.
-                     */
-                    $this->customerForm->customer =
-                        $customer;
-
-                    $this->customerForm->customerStatus =
-                        CustomerStatus::CUSTOMER->value;
-
-                    $this->customerForm->leadStatus = null;
-
-                    $customerData =
-                        $this->customerForm
-                            ->validatedCustomerData();
-
-                    $customer->update(
-                        $customerData
-                    );
-
-                    $this->practiceForm->customerId =
-                        $customer->getKey();
-
-                    $practice =
-                        $this->practiceForm->update();
-
-                    if (! $practice instanceof Practice) {
-                        throw new Exception(
-                            'Impossibile aggiornare la pratica.'
-                        );
-                    }
-
-                    $this->selectedCustomer =
-                        $customer->fresh();
-
-                    return $practice;
-                },
-                3
-            );
+            $this->practiceForm->practice = $this->practice;
+            $practice = $this->practiceForm->update($this->customerForm);
+            if (! $practice) {
+                return;
+            }
 
             if (Gate::allows('view', $practice)) {
                 $this->redirectRoute(
@@ -713,27 +652,7 @@ public function setNewCustomerTeamMember(
                 navigate: true
             );
         } catch (ValidationException $exception) {
-            $this->handleValidationException(
-                $exception
-            );
-        } catch (Exception $exception) {
-            Log::error(
-                'Errore durante l\'aggiornamento della pratica.',
-                [
-                    'practice_id' =>
-                        $this->practice->getKey(),
-
-                    'error' =>
-                        $exception->getMessage(),
-
-                    'exception' =>
-                        $exception,
-                ]
-            );
-
-            Toaster::error(
-                'Errore durante l\'aggiornamento della pratica.'
-            );
+            $this->handleValidationException($exception);
         }
     }
 
@@ -1016,7 +935,7 @@ public function setNewCustomerTeamMember(
                 $this->customerSearch
             )
                 ->when(auth()->user()->isConsultant() || auth()->user()->isExternal(),
-                    fn ($query) => $query->where('user_id', auth()->id()))
+                    fn ($query) => $query->whereKey($this->practice->customer_id))
                 ->orderBy('first_name')
                 ->orderBy('last_name')
                 ->get()

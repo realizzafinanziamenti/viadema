@@ -1,4 +1,14 @@
 <div class="grid grid-cols-2 gap-6">
+    @if (isset($practice) && Gate::allows('updateStatus', $practice))
+        <flux:select label="Stato pratica" wire:model.live="practiceForm.practiceStatus">
+            @foreach (\App\Enums\PracticeStatus::cases() as $status)
+                <option value="{{ $status->value }}">{{ $status->getLabelText() }}</option>
+            @endforeach
+        </flux:select>
+        @if ($practiceForm->practiceStatus === \App\Enums\PracticeStatus::DISBURSED->value)
+            <flux:input label="Data di liquidazione" type="date" wire:model="practiceForm.disbursementDate" />
+        @endif
+    @endif
     <flux:input label="ATC" wire:model="practiceForm.atc" maxlength="255" />
     <flux:select label="Tipo ATC" wire:model="practiceForm.atcType">
         <option value="">Seleziona tipo ATC</option>
